@@ -60,6 +60,7 @@ class CourtCasesCountSensor(CoordinatorEntity, SensorEntity):
     @property
     def extra_state_attributes(self) -> dict:
         return {
+            "знімок_оновлено": self.coordinator.data.get("generated_at"),
             "справи": [
                 {
                     "номер": c.get("case_number"),
@@ -67,7 +68,7 @@ class CourtCasesCountSensor(CoordinatorEntity, SensorEntity):
                     "статус": c.get("status"),
                 }
                 for c in self.coordinator.data.get("cases", [])
-            ]
+            ],
         }
 
 

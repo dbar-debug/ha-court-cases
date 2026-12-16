@@ -3,11 +3,10 @@
 DOMAIN = "court_cases"
 
 CONF_BASE_URL = "base_url"
-CONF_API_TOKEN = "api_token"
-CONF_FULL_NAME = "full_name"
 
-DEFAULT_SCAN_INTERVAL_MINUTES = 60
-MIN_SCAN_INTERVAL_MINUTES = 15
+DEFAULT_SCAN_INTERVAL_MINUTES = 15
+MIN_SCAN_INTERVAL_MINUTES = 1
 
-# /cabinet/cases виконує повний вхід через КЕП (Playwright) — тож не варто
-# опитувати частіше, ніж раз на 15+ хвилин.
+# Інтеграція лише читає статичний знімок (/ha/snapshot.json, nginx) — сам
+# знімок оновлюється окремо, за розкладом бекенду (export_ha_snapshot.py +
+# ha-snapshot.timer), тож тут немає причини опитувати рідко.

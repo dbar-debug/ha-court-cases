@@ -1,4 +1,9 @@
-"""DataUpdateCoordinator: опитує бекенд court-cases-app за справами й засіданнями."""
+"""DataUpdateCoordinator: читає статичний знімок court-cases-app (/ha/snapshot.json).
+
+Знімок пише export_ha_snapshot.py бекенду за розкладом (systemd-таймер,
+не при кожному опитуванні з HA) — тож тут немає ні КЕП, ні токена: лише
+звичайний GET статичного файлу, який nginx роздає з обмеженням по IP.
+"""
 from __future__ import annotations
 
 import asyncio
@@ -12,24 +17,18 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
-from .const import CONF_API_TOKEN, CONF_BASE_URL, CONF_FULL_NAME, DOMAIN
+from .const import DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
 
-_REQUEST_TIMEOUT = 60  # /cabinet/cases робить вхід через КЕП — перший запит повільний
+_REQUEST_TIMEOUT = 20
+_SNAPSHOT_PATH = "/ha/snapshot.json"
 
 
 class CourtCasesCoordinator(DataUpdateCoordinator[dict[str, Any]]):
-    """Тягне /cabinet/cases і /cabinet/hearings за один цикл оновлення."""
+    """Тягне /ha/snapshot.json за один цикл оновлення."""
 
-    def __init__(
-        self,
-        hass: HomeAssistant,
-        base_url: str,
-        api_token: str,
-        full_name: str,
-        scan_interval_minutes: int,
-    ) -> None:
+    def __init__(self, hass: HomeAssistant, base_url: str, scan_interval_minutes: int) -> None:
         super().__init__(
             hass,
             _LOGGER,
@@ -37,37 +36,30 @@ class CourtCasesCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             update_interval=timedelta(minutes=scan_interval_minutes),
         )
         self._base_url = base_url.rstrip("/")
-        self._headers = {"Authorization": f"Bearer {api_token}"}
-        self._full_name = full_name.strip()
 
     async def _async_update_data(self) -> dict[str, Any]:
         session = async_get_clientsession(self.hass)
         try:
             async with asyncio.timeout(_REQUEST_TIMEOUT):
-                cases = await self._get_json(session, "/cabinet/cases")
-            async with asyncio.timeout(_REQUEST_TIMEOUT):
-                hearings = await self._get_json(session, "/cabinet/hearings")
-            debtors: list[dict[str, Any]] = []
-            if self._full_name:
-                async with asyncio.timeout(_REQUEST_TIMEOUT):
-                    debtors_resp = await self._get_json(
-                        session, "/debtors/search", params={"q": self._full_name}
-                    )
-                debtors = debtors_resp.get("debtors", [])
+                resp = await session.get(f"{self._base_url}{_SNAPSHOT_PATH}")
+                resp.raise_for_status()
+                snapshot = await resp.json(content_type=None)
         except ClientResponseError as err:
-            if err.status == 401:
-                raise UpdateFailed("Невірний або відкликаний токен доступу (API_TOKEN)") from err
+            if err.status == 403:
+                raise UpdateFailed(
+                    "Доступ заборонено (403) — перевірте allow-список IP у nginx (/ha/)"
+                ) from err
+            if err.status == 404:
+                raise UpdateFailed(
+                    "Знімок не знайдено (404) — чи запускався ha-snapshot.timer на сервері?"
+                ) from err
             raise UpdateFailed(f"Бекенд повернув помилку: {err.status} {err.message}") from err
-        except (ClientError, TimeoutError) as err:
+        except (ClientError, TimeoutError, ValueError) as err:
             raise UpdateFailed(f"Не вдалося звʼязатися з {self._base_url}: {err}") from err
 
         return {
-            "cases": cases.get("cases", []),
-            "hearings": hearings.get("hearings", []),
-            "debtors": debtors,
+            "cases": snapshot.get("cases", []),
+            "hearings": snapshot.get("hearings", []),
+            "debtors": snapshot.get("debtors", []),
+            "generated_at": snapshot.get("generated_at"),
         }
-
-    async def _get_json(self, session, path: str, params: dict | None = None) -> dict[str, Any]:
-        resp = await session.get(f"{self._base_url}{path}", headers=self._headers, params=params)
-        resp.raise_for_status()
-        return await resp.json()

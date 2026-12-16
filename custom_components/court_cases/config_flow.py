@@ -15,9 +15,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.selector import NumberSelector, NumberSelectorConfig
 
 from .const import (
-    CONF_API_TOKEN,
     CONF_BASE_URL,
-    CONF_FULL_NAME,
     DEFAULT_SCAN_INTERVAL_MINUTES,
     DOMAIN,
     MIN_SCAN_INTERVAL_MINUTES,
@@ -25,53 +23,43 @@ from .const import (
 
 _LOGGER = logging.getLogger(__name__)
 
-STEP_USER_SCHEMA = vol.Schema(
-    {
-        vol.Required(CONF_BASE_URL): str,
-        vol.Required(CONF_API_TOKEN): str,
-        vol.Optional(CONF_FULL_NAME, default=""): str,
-    }
-)
+STEP_USER_SCHEMA = vol.Schema({vol.Required(CONF_BASE_URL): str})
 
 
-async def _validate(hass, base_url: str, api_token: str) -> None:
-    """Перевіряє адресу й токен одним легким запитом до відкритих даних.
-
-    /hearings/by-name не чіпає КЕП (легкий), але все одно захищений
-    API_TOKEN — підходить для швидкої перевірки з'єднання.
-    """
+async def _validate(hass, base_url: str) -> None:
+    """Перевіряє, що /ha/snapshot.json віддається і має очікувану форму."""
     session = async_get_clientsession(hass)
-    url = f"{base_url.rstrip('/')}/hearings/by-name"
-    headers = {"Authorization": f"Bearer {api_token}"}
+    url = f"{base_url.rstrip('/')}/ha/snapshot.json"
     async with asyncio.timeout(20):
-        resp = await session.get(url, headers=headers, params={"name": "Перевірка звʼязку"})
+        resp = await session.get(url)
         resp.raise_for_status()
+        data = await resp.json(content_type=None)
+    if not isinstance(data, dict) or "cases" not in data:
+        raise ValueError("Неочікуваний формат знімку")
 
 
 class CourtCasesConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     """Config flow для Court Cases."""
 
-    VERSION = 1
+    VERSION = 2
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None):
         errors: dict[str, str] = {}
         if user_input is not None:
             base_url = user_input[CONF_BASE_URL].strip()
-            api_token = user_input[CONF_API_TOKEN].strip()
 
             await self.async_set_unique_id(base_url)
             self._abort_if_unique_id_configured()
 
             try:
-                await _validate(self.hass, base_url, api_token)
+                await _validate(self.hass, base_url)
             except ClientResponseError as err:
-                errors["base"] = "invalid_auth" if err.status == 401 else "cannot_connect"
-            except (ClientError, TimeoutError, asyncio.TimeoutError):
+                errors["base"] = "forbidden" if err.status == 403 else "cannot_connect"
+            except (ClientError, TimeoutError, asyncio.TimeoutError, ValueError):
                 errors["base"] = "cannot_connect"
             else:
                 return self.async_create_entry(
-                    title=base_url,
-                    data={CONF_BASE_URL: base_url, CONF_API_TOKEN: api_token},
+                    title=base_url, data={CONF_BASE_URL: base_url}
                 )
 
         return self.async_show_form(
@@ -100,7 +88,7 @@ class CourtCasesOptionsFlow(config_entries.OptionsFlow):
         schema = vol.Schema(
             {
                 vol.Required("scan_interval_minutes", default=current): NumberSelector(
-                    NumberSelectorConfig(min=MIN_SCAN_INTERVAL_MINUTES, max=1440, step=5)
+                    NumberSelectorConfig(min=MIN_SCAN_INTERVAL_MINUTES, max=1440, step=1)
                 ),
             }
         )
