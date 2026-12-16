@@ -34,6 +34,7 @@ async def async_setup_entry(
         [
             CourtCasesCountSensor(coordinator, entry.entry_id),
             CourtNextHearingSensor(coordinator, entry.entry_id),
+            CourtUpcomingHearingsSensor(coordinator, entry.entry_id),
             CourtDebtorSensor(coordinator, entry.entry_id),
         ]
     )
@@ -110,6 +111,54 @@ class CourtNextHearingSensor(CoordinatorEntity, SensorEntity):
             "судді": hearing.get("judges"),
             "зала": hearing.get("court_room"),
             "учасники": hearing.get("case_involved"),
+        }
+
+
+class CourtUpcomingHearingsSensor(CoordinatorEntity, SensorEntity):
+    """Список найближчих засідань — для текстової агенди на дашборді
+    (місячна сітка стандартної calendar-картки погано читається, коли
+    засідання розкидані по різних справах)."""
+
+    _attr_has_entity_name = True
+    _attr_name = "Найближчі засідання"
+    _attr_icon = "mdi:calendar-text"
+    _attr_native_unit_of_measurement = "засідань"
+
+    _MAX = 15
+
+    def __init__(self, coordinator, entry_id: str) -> None:
+        super().__init__(coordinator)
+        self._attr_unique_id = f"{entry_id}_upcoming_hearings"
+
+    def _upcoming(self) -> list[tuple[datetime, dict]]:
+        now = dt_util.now()
+        items = []
+        for h in self.coordinator.data.get("hearings", []):
+            dt = _hearing_datetime(h)
+            if dt is not None and dt >= now:
+                items.append((dt, h))
+        items.sort(key=lambda pair: pair[0])
+        return items[: self._MAX]
+
+    @property
+    def native_value(self) -> int:
+        return len(self._upcoming())
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        return {
+            "засідання": [
+                {
+                    "дата": dt.strftime("%d.%m.%Y"),
+                    "час": dt.strftime("%H:%M"),
+                    "справа": h.get("case_number"),
+                    "суд": h.get("court_name"),
+                    "зала": h.get("court_room"),
+                    "судді": h.get("judges"),
+                    "опис": h.get("case_description"),
+                }
+                for dt, h in self._upcoming()
+            ]
         }
 
 
