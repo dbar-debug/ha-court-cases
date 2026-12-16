@@ -1,0 +1,31 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Court Cases",
+        "description": "Підключення до вашого бекенду court-cases-app.",
+        "data": {
+          "base_url": "Адреса бекенду (напр. http://192.168.88.14:8080)",
+          "api_token": "Токен доступу (API_TOKEN)",
+          "full_name": "ПІБ для перевірки виконавчих проваджень (необов'язково)"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Не вдалося підключитися до бекенду. Перевірте адресу.",
+      "invalid_auth": "Невірний токен доступу."
+    },
+    "abort": {
+      "already_configured": "Цей бекенд уже налаштовано."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "data": {
+          "scan_interval_minutes": "Інтервал опитування (хвилини)"
+        }
+      }
+    }
+  }
+}

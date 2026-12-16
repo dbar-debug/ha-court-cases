@@ -1,0 +1,11 @@
+{
+  "domain": "court_cases",
+  "name": "Судові справи (court-cases-app)",
+  "codeowners": ["@dbar-debug"],
+  "config_flow": true,
+  "documentation": "https://github.com/dbar-debug/ha-court-cases",
+  "issue_tracker": "https://github.com/dbar-debug/ha-court-cases/issues",
+  "iot_class": "cloud_polling",
+  "requirements": [],
+  "version": "0.1.0"
+}
