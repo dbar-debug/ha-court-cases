@@ -67,10 +67,22 @@ class CourtCasesCountSensor(CoordinatorEntity, SensorEntity):
                     "номер": c.get("case_number"),
                     "суд": c.get("court_name"),
                     "статус": c.get("status"),
+                    "суддя": c.get("judge"),
+                    "позивач": _member_by_role(c, "Позивач"),
+                    "дата": c.get("date"),
+                    "посилання": c.get("url"),
                 }
                 for c in self.coordinator.data.get("cases", [])
             ],
         }
+
+
+def _member_by_role(case: dict, role: str) -> str | None:
+    """Шукає учасника справи з точно такою роллю (не 'Представник позивача')."""
+    for m in case.get("members", []):
+        if m.get("role") == role:
+            return m.get("name")
+    return None
 
 
 class CourtNextHearingSensor(CoordinatorEntity, SensorEntity):
