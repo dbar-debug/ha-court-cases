@@ -4,7 +4,12 @@ from __future__ import annotations
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 
-from .const import CONF_BASE_URL, DEFAULT_SCAN_INTERVAL_MINUTES, DOMAIN
+from .const import (
+    CONF_BASE_URL,
+    CONF_SNAPSHOT_KEY,
+    DEFAULT_SCAN_INTERVAL_MINUTES,
+    DOMAIN,
+)
 from .coordinator import CourtCasesCoordinator
 
 PLATFORMS = ["sensor", "calendar"]
@@ -15,6 +20,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     coordinator = CourtCasesCoordinator(
         hass,
         base_url=entry.data[CONF_BASE_URL],
+        snapshot_key=entry.data.get(CONF_SNAPSHOT_KEY, ""),
         scan_interval_minutes=scan_interval,
     )
     await coordinator.async_config_entry_first_refresh()

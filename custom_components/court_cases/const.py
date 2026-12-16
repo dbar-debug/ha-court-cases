@@ -3,6 +3,7 @@
 DOMAIN = "court_cases"
 
 CONF_BASE_URL = "base_url"
+CONF_SNAPSHOT_KEY = "snapshot_key"
 
 DEFAULT_SCAN_INTERVAL_MINUTES = 15
 MIN_SCAN_INTERVAL_MINUTES = 1

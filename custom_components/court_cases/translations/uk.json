@@ -3,15 +3,16 @@
     "step": {
       "user": {
         "title": "Court Cases",
-        "description": "Адреса, де nginx бекенду court-cases-app роздає /ha/snapshot.json (доступ обмежено по IP — переконайтесь, що IP цього HA дозволено в nginx).",
+        "description": "Адреса, де nginx бекенду court-cases-app роздає /ha/snapshot.json, і той самий токен ($ha_snapshot_key у nginx), що захищає цю локацію.",
         "data": {
-          "base_url": "Адреса бекенду (напр. http://192.168.88.14:8080)"
+          "base_url": "Адреса бекенду (напр. http://192.168.88.28:8080)",
+          "snapshot_key": "Токен знімку (значення $ha_snapshot_key із nginx)"
         }
       }
     },
     "error": {
       "cannot_connect": "Не вдалося отримати /ha/snapshot.json. Перевірте адресу й що ha-snapshot.timer вже створив знімок.",
-      "forbidden": "Доступ заборонено (403) — додайте IP цього Home Assistant в allow-список nginx (/ha/)."
+      "forbidden": "Доступ заборонено (403) — перевірте, що токен збігається зі значенням $ha_snapshot_key у nginx."
     },
     "abort": {
       "already_configured": "Цей бекенд уже налаштовано."

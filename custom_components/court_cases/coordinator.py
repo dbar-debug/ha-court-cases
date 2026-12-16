@@ -1,8 +1,11 @@
 """DataUpdateCoordinator: читає статичний знімок court-cases-app (/ha/snapshot.json).
 
 Знімок пише export_ha_snapshot.py бекенду за розкладом (systemd-таймер,
-не при кожному опитуванні з HA) — тож тут немає ні КЕП, ні токена: лише
-звичайний GET статичного файлу, який nginx роздає з обмеженням по IP.
+не при кожному опитуванні з HA) — тож тут немає ні КЕП, ні вибагливого
+токена-Bearer: лише звичайний GET статичного файлу, захищений ключем
+у query (?key=...), бо IP-фільтрація на nginx непридатна (Windows
+netsh portproxy підміняє джерело на свою внутрішню адресу для будь-
+якого запиту — перевірено на практиці).
 """
 from __future__ import annotations
 
@@ -28,7 +31,13 @@ _SNAPSHOT_PATH = "/ha/snapshot.json"
 class CourtCasesCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     """Тягне /ha/snapshot.json за один цикл оновлення."""
 
-    def __init__(self, hass: HomeAssistant, base_url: str, scan_interval_minutes: int) -> None:
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        base_url: str,
+        snapshot_key: str,
+        scan_interval_minutes: int,
+    ) -> None:
         super().__init__(
             hass,
             _LOGGER,
@@ -36,18 +45,25 @@ class CourtCasesCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             update_interval=timedelta(minutes=scan_interval_minutes),
         )
         self._base_url = base_url.rstrip("/")
+        self._snapshot_key = snapshot_key
+
+    def _snapshot_url(self) -> str:
+        url = f"{self._base_url}{_SNAPSHOT_PATH}"
+        if self._snapshot_key:
+            url += f"?key={self._snapshot_key}"
+        return url
 
     async def _async_update_data(self) -> dict[str, Any]:
         session = async_get_clientsession(self.hass)
         try:
             async with asyncio.timeout(_REQUEST_TIMEOUT):
-                resp = await session.get(f"{self._base_url}{_SNAPSHOT_PATH}")
+                resp = await session.get(self._snapshot_url())
                 resp.raise_for_status()
                 snapshot = await resp.json(content_type=None)
         except ClientResponseError as err:
             if err.status == 403:
                 raise UpdateFailed(
-                    "Доступ заборонено (403) — перевірте allow-список IP у nginx (/ha/)"
+                    "Доступ заборонено (403) — перевірте токен знімку (nginx $ha_snapshot_key)"
                 ) from err
             if err.status == 404:
                 raise UpdateFailed(
